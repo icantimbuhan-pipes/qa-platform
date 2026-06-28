@@ -17,7 +17,7 @@
     "@nestjs/core": "^11.0.0",
     "@nestjs/platform-express": "^11.0.0",
     "@nestjs/swagger": "^8.0.0",
-    "@qa/database": "workspace:*",
+    "@prisma/client": "^6.19.0",
     "@qa/types": "workspace:*",
     "@qa/utils": "workspace:*",
     "class-transformer": "^0.5.1",
