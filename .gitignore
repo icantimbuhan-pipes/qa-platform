@@ -40,3 +40,34 @@ docker-data/
 # Playwright
 apps/web/playwright-report/
 apps/web/test-results/
+
+# Environment
+.env
+.env.local
+
+# Node
+node_modules
+.pnpm-store
+
+# Build
+.next
+dist
+coverage
+
+# OS
+.DS_Store
+
+# IDE
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# Claude
+.agents/cache
+.claude/tmp
+
+# Local developer environments
+.dev-env/
+
+# Logs
+*.log

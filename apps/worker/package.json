@@ -16,6 +16,7 @@
     "@nestjs/common": "^11.0.0",
     "@nestjs/config": "^4.0.0",
     "@nestjs/core": "^11.0.0",
+    "@prisma/client": "^6.19.0",
     "@qa/types": "workspace:*",
     "@qa/utils": "workspace:*",
     "bullmq": "^5.0.0",

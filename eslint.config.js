@@ -18,5 +18,14 @@ export default tseslint.config(
       '@typescript-eslint/consistent-type-imports': ['error', { prefer: 'type-imports' }],
     },
   },
+  {
+    // NestJS uses emitDecoratorMetadata — constructor parameter types are emitted as
+    // runtime values for DI. Converting these to `import type` would erase them from
+    // the compiled output and silently break dependency injection.
+    files: ['apps/api/**/*.ts', 'apps/worker/**/*.ts'],
+    rules: {
+      '@typescript-eslint/consistent-type-imports': 'off',
+    },
+  },
   prettierConfig,
 );

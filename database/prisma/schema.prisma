@@ -7,6 +7,340 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// Feature models go here.
-// Every model must include organizationId for multi-tenancy (see CLAUDE.md).
-// Run `pnpm db:migrate` after adding models.
+// ─── Enums ────────────────────────────────────────────────────────────────────
+
+enum RoleType {
+  Admin
+  QALead
+  User
+}
+
+enum ApiProvider {
+  Telgorithm
+  Commio
+  Signalmash
+  HeavyKhomp
+  HeavyFS
+  LiteKhomp
+  LiteFS
+  TbiKhomp
+  TbiFS
+}
+
+enum QaProviderType {
+  VoipCall
+  Sms
+  Webhook
+  Manual
+}
+
+enum QaRunStatus {
+  Pending
+  Running
+  Passed
+  Failed
+  Cancelled
+}
+
+enum QaResultStatus {
+  Pending
+  Passed
+  Failed
+  Skipped
+}
+
+enum ApiEnvironment {
+  Production
+  Staging
+  Development
+}
+
+enum AuditAction {
+  USER_LOGIN
+  USER_CREATED
+  USER_UPDATED
+  USER_DEACTIVATED
+  USER_REACTIVATED
+  ROLE_ASSIGNED
+  ROLE_REMOVED
+  ORGANIZATION_UPDATED
+  API_CONFIG_CREATED
+  API_CONFIG_UPDATED
+  API_CONFIG_DELETED
+}
+
+// ─── Core ─────────────────────────────────────────────────────────────────────
+
+model Organization {
+  id              String  @id @default(uuid())
+  name            String
+  slug            String  @unique
+  website         String?
+  logoUrl         String?
+  primaryColor    String?
+  slackWebhookUrl String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users             User[]
+  roles             Role[]
+  apiConfigurations ApiConfiguration[]
+  auditLogs         AuditLog[]
+  qaProviders       QaProvider[]
+  qaChecklists      QaChecklist[]
+  qaRuns            QaRun[]
+
+  @@map("organizations")
+}
+
+model User {
+  id             String   @id @default(uuid())
+  email          String
+  name           String
+  passwordHash   String
+  organizationId String
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization  Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userRoles     UserRole[]
+  triggeredRuns QaRun[]
+
+  @@unique([email, organizationId])
+  @@index([organizationId])
+  @@map("users")
+}
+
+model Role {
+  id             String   @id @default(uuid())
+  type           RoleType
+  organizationId String
+  description    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userRoles       UserRole[]
+  rolePermissions RolePermission[]
+
+  @@unique([type, organizationId])
+  @@index([organizationId])
+  @@map("roles")
+}
+
+model Permission {
+  id          String   @id @default(uuid())
+  action      String   @unique
+  description String?
+  createdAt   DateTime @default(now())
+
+  rolePermissions RolePermission[]
+
+  @@map("permissions")
+}
+
+model UserRole {
+  userId         String
+  roleId         String
+  organizationId String
+  assignedAt     DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@index([organizationId])
+  @@map("user_roles")
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  assignedAt   DateTime @default(now())
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+// ─── Administration ───────────────────────────────────────────────────────────
+
+model ApiConfiguration {
+  id             String         @id @default(uuid())
+  organizationId String
+  provider       ApiProvider
+  environment    ApiEnvironment
+  name           String
+  baseUrl        String
+  apiKey         String
+  isActive       Boolean        @default(true)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  qaProviders  QaProvider[]
+
+  @@unique([organizationId, provider, environment])
+  @@index([organizationId])
+  @@map("api_configurations")
+}
+
+model AuditLog {
+  id             String      @id @default(uuid())
+  organizationId String
+  actorId        String
+  actorEmail     String
+  action         AuditAction
+  resourceType   String?
+  resourceId     String?
+  metadata       Json?
+  createdAt      DateTime    @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@index([organizationId, actorId])
+  @@map("audit_logs")
+}
+
+// ─── Daily QA ─────────────────────────────────────────────────────────────────
+
+model QaProvider {
+  id                 String         @id @default(uuid())
+  organizationId     String
+  name               String
+  type               QaProviderType
+  phoneNumber        String?
+  webhookUrl         String?
+  metadata           Json?
+  isActive           Boolean        @default(true)
+  apiConfigurationId String?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  organization     Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  apiConfiguration ApiConfiguration? @relation(fields: [apiConfigurationId], references: [id], onDelete: SetNull)
+  runs             QaRun[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+  @@map("qa_providers")
+}
+
+model QaChecklist {
+  id             String   @id @default(uuid())
+  organizationId String
+  name           String
+  description    String?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sections     QaSection[]
+  runs         QaRun[]
+
+  @@index([organizationId])
+  @@map("qa_checklists")
+}
+
+model QaSection {
+  id          String   @id @default(uuid())
+  checklistId String
+  name        String
+  description String?
+  order       Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  checklist QaChecklist @relation(fields: [checklistId], references: [id], onDelete: Cascade)
+  items     QaItem[]
+
+  @@index([checklistId])
+  @@map("qa_sections")
+}
+
+model QaItem {
+  id               String   @id @default(uuid())
+  sectionId        String
+  name             String
+  description      String?
+  order            Int
+  expectedBehavior String?
+  callAction       String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  section    QaSection     @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  subCalls   QaSubCall[]
+  runResults QaRunResult[]
+
+  @@index([sectionId])
+  @@map("qa_items")
+}
+
+model QaSubCall {
+  id        String   @id @default(uuid())
+  itemId    String
+  name      String
+  order     Int
+  action    String?
+  expected  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  item QaItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([itemId])
+  @@map("qa_sub_calls")
+}
+
+model QaRun {
+  id             String      @id @default(uuid())
+  organizationId String
+  checklistId    String
+  providerId     String
+  triggeredById  String
+  status         QaRunStatus @default(Pending)
+  startedAt      DateTime?
+  completedAt    DateTime?
+  slackSent      Boolean     @default(false)
+  notes          String?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  checklist    QaChecklist  @relation(fields: [checklistId], references: [id])
+  provider     QaProvider   @relation(fields: [providerId], references: [id])
+  triggeredBy  User         @relation(fields: [triggeredById], references: [id])
+  results      QaRunResult[]
+
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@index([organizationId, status])
+  @@map("qa_runs")
+}
+
+model QaRunResult {
+  id               String         @id @default(uuid())
+  runId            String
+  itemId           String
+  status           QaResultStatus @default(Pending)
+  notes            String?
+  externalCallId   String?
+  externalResponse Json?
+  startedAt        DateTime?
+  completedAt      DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  run  QaRun  @relation(fields: [runId], references: [id], onDelete: Cascade)
+  item QaItem @relation(fields: [itemId], references: [id])
+
+  @@unique([runId, itemId])
+  @@index([runId])
+  @@map("qa_run_results")
+}
